@@ -27,7 +27,7 @@ Recorded on Smart Launcher.
 
 ## Requirements
 
-- Xiaomi/Redmi/POCO phone on HyperOS 3 (Android 16). Built and tested on one device only: 25098PN5AC.
+- Xiaomi/Redmi/POCO phone or Xiaomi tablet on HyperOS 3 (Android 16). Tested on two devices: a phone (25098PN5AC) and a Xiaomi Pad 8 Pro (25091RP04G).
 - Root, with LSPosed or a fork that supports the modern libxposed API (101 or newer).
 - A third-party launcher set as the default home app.
 
@@ -93,6 +93,15 @@ The module runs in two places.
 - Intercepts app launches from icons and hands them to MiuiHome, which plays its own open animation from that icon. If MiuiHome does not answer, the launcher opens the app itself.
 - Suppresses its own entrance animation when it is brought back after a gesture.
 
+## Tablets
+
+Tested on a Xiaomi Pad 8 Pro (`25091RP04G`, HyperOS 3) with Smart Launcher, in landscape. The tablet's MiuiHome differs from the phone's in two ways the module accounts for, and both only apply when another launcher is the home:
+
+- **MiuiHome's desktop is left out of memory.** Its icons, folders, widgets and app list are never built, since they are never seen. If MiuiHome becomes the home again it starts afresh and loads them.
+- **MiuiHome's dock stays away.** The tablet launcher puts a dock of its own home screen's apps over other apps and over recents. It is not the third-party launcher's dock, so it is kept from showing.
+
+Portrait: the home swipe from an app did not return home when tried on the tablet in portrait; it is not supported there yet.
+
 ## Known differences from stock
 
 - About 40–60 ms from finger-up to the open animation when the home screen is at rest, slightly more than stock.
@@ -111,6 +120,7 @@ These global settings are written with the system launcher's permissions:
 | `force_fsg_nav_bar` | Re-enabled when the system turns gestures off after a launcher change. |
 | `ag_wants_fsg`, `ag_last_home` | Remember that gestures were wanted and which launcher was home. |
 | `ag_launch` | Set to `0` to turn off the icon-launch hand-over (`adb shell settings put global ag_launch 0`). |
+| `ag_instant` | Read, never written. Set to `0` to swap the two launchers with a plain no-animation start instead of the instant transition, should a build's system mishandle the instant one (`adb shell settings put global ag_instant 0`). |
 
 ## Testing
 
