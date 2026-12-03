@@ -1347,6 +1347,7 @@ public class Module extends XposedModule implements IconSync.Host {
 
     /** The picture and the icon positions are of an upright screen; anything else falls back to plain. */
     private static boolean upright(Context c) {
+        if (IconSync.hostTurns()) return true; // MiuiHome's Launcher lies as the screen does
         try {
             Display d = c.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
             return d != null && d.getRotation() == Surface.ROTATION_0;
@@ -1822,7 +1823,7 @@ public class Module extends XposedModule implements IconSync.Host {
     private View makeCover(Application app) {
         WindowManager wm = app.getSystemService(WindowManager.class);
         Rect bounds = wm.getMaximumWindowMetrics().getBounds();
-        if (bounds.width() > bounds.height()) return null;
+        if (bounds.width() > bounds.height() && !IconSync.hostTurns()) return null;
         View v = new View(app);
         // while the two launchers swap there is a moment when neither can be touched; the cover takes
         // those touches itself and passes every one on to the launcher, so none is lost
@@ -2149,6 +2150,10 @@ public class Module extends XposedModule implements IconSync.Host {
         try {
             if (!instantLooked) {
                 instantLooked = true;
+                // (adb shell settings put global ag_instant 0 turns it off, should a build's system mishandle it)
+                if (Settings.Global.getInt(c.getContentResolver(), "ag_instant", 1) == 0) {
+                    return ActivityOptions.makeCustomAnimation(c, 0, 0);
+                }
                 Object t = new android.window.RemoteTransition(new InstantTransition(), "HyperLauncherInstant");
                 InstantTransition.whenShown = done -> {
                     Module m = self;

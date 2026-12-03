@@ -906,7 +906,27 @@ final class IconSync {
     /** How the screen was turned (Surface.ROTATION_*) at the latest scan. */
     private static int turned;
 
+    private static Boolean hostTurns;
+
+    /**
+     * True on Xiaomi's tablets. There MiuiHome's Launcher turns with the screen like any other launcher,
+     * so it is told everything as the screen has it, and its animations can run whichever way that lies.
+     */
+    static boolean hostTurns() {
+        if (hostTurns == null) {
+            boolean tablet = false;
+            try {
+                tablet = Class.forName("miui.os.Build").getField("IS_TABLET").getBoolean(null);
+            } catch (Throwable t) {
+                // not a Xiaomi build, or a phone
+            }
+            hostTurns = tablet;
+        }
+        return hostTurns;
+    }
+
     private static int rotationOf(Activity a) {
+        if (hostTurns()) return 0;
         try {
             return a.getWindowManager().getDefaultDisplay().getRotation();
         } catch (Throwable t) {

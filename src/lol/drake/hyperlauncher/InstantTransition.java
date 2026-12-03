@@ -1,6 +1,8 @@
 package lol.drake.hyperlauncher;
 
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.util.Log;
 import android.view.SurfaceControl;
 import android.window.IRemoteTransition;
@@ -10,6 +12,7 @@ import android.window.WindowAnimationState;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * A window transition that goes straight to its end state.
@@ -71,11 +74,6 @@ final class InstantTransition extends IRemoteTransition.Stub {
         } catch (Throwable e) {
             Log.w(Module.TAG, "instant transition", e);
         }
-        try {
-            t.apply();
-        } catch (Throwable e) {
-            Log.w(Module.TAG, "instant transition apply", e);
-        }
         Runnable finish = () -> {
             try {
                 finishCallback.onTransitionFinished(null, null);
@@ -90,14 +88,34 @@ final class InstantTransition extends IRemoteTransition.Stub {
                 // the surfaces go with the object
             }
         };
-        if (hold == null) {
-            finish.run();
-        } else {
+        // Finishing has the system put every window back where it belongs and drop what it lent out for
+        // the animation. That must not overtake what is applied here, which still moves windows onto what
+        // was lent: arriving second, it leaves the incoming window attached to nothing, and so unseen. So
+        // nothing is finished until this is known to be on screen (or, should that never be told, shortly).
+        AtomicBoolean gone = new AtomicBoolean();
+        Runnable applied = () -> {
+            if (gone.getAndSet(true)) return;
+            if (hold == null) {
+                finish.run();
+                return;
+            }
             try {
                 hold.accept(finish);
             } catch (Throwable e) {
                 finish.run();
             }
+        };
+        try {
+            t.addTransactionCommittedListener(Runnable::run, applied::run);
+            new Handler(Looper.getMainLooper()).postDelayed(applied, 120);
+        } catch (Throwable e) { // cannot be told: give it a moment instead
+            new Handler(Looper.getMainLooper()).postDelayed(applied, 32);
+        }
+        try {
+            t.apply();
+        } catch (Throwable e) {
+            Log.w(Module.TAG, "instant transition apply", e);
+            applied.run();
         }
     }
 
