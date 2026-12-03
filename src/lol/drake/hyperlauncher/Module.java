@@ -5,6 +5,7 @@ import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.app.Application;
 import android.app.KeyguardManager;
+import android.app.TaskInfo;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.ContentResolver;
@@ -12,6 +13,8 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.database.ContentObserver;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
@@ -24,9 +27,11 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.AttributeSet;
 import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.InputEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
@@ -65,7 +70,8 @@ public class Module extends XposedModule implements IconSync.Host {
     private static final int FLOAT_TAG = 0x7e570004;
     /** The wallpaper scale the system gives a window that asks for no zoom at all. */
     private static final float WALLPAPER_REST = 1.2f;
-    private static final String TARGET_IFACE = "com.miui.home.common.animate.LaunchAppAndBackHomeAnimTarget";
+    private static final String[] TARGET_IFACES = {"com.miui.home.common.animate.LaunchAppAndBackHomeAnimTarget",
+            "com.miui.home.launcher.anim.LaunchAppAndBackHomeAnimTarget"};
     private static final String WANTS = "ag_wants_fsg";
     private static final String LAST_HOME = "ag_last_home";
 
@@ -134,6 +140,13 @@ public class Module extends XposedModule implements IconSync.Host {
     // reflection
     private static Class<?> overviewObserver;
     private static Method currentDefaultHome;
+    /** The tablet launcher: its gestures are run by GestureInputHelper and its modes, not by NavStubView. */
+    private static boolean padGestures;
+    private static final ThreadLocal<Boolean> pickingOverview = new ThreadLocal<>();
+    // what was on screen as the finger came down, kept until the tablet launcher decides it is a swipe
+    private static volatile boolean padHome, padAtHome, padSwiping;
+    private static volatile float padX, padY;
+    private static volatile ComponentName padTop;
     private static Class<?> stateClass;
     private static Method isInState;
     private static Object overviewState;
@@ -198,6 +211,9 @@ public class Module extends XposedModule implements IconSync.Host {
 
     private void installHooks() {
         int ok = 0, all = 0;
+        Class<?> navStub = safeCls("com.miui.home.recents.NavStubView");
+        padGestures = navStub == null || declared(navStub, "setWindowAnimType",
+                safeCls("com.miui.home.recents.util.RectFSpringAnim$AnimType")) == null;
         String[] names = {"default-home flag", "launcher stays alive", "app thread", "gesture tracking",
                 "home hand-off", "launcher lifecycle", "leaving recents", "gesture setting", "icon target",
                 "floating icon", "home blur", "home gesture blur", "wallpaper zoom",
@@ -236,6 +252,27 @@ public class Module extends XposedModule implements IconSync.Host {
         return Class.forName(name, false, cl);
     }
 
+    private Class<?> firstCls(String... names) throws ClassNotFoundException {
+        for (String n : names) {
+            Class<?> c = safeCls(n);
+            if (c != null) return c;
+        }
+        throw new ClassNotFoundException(names[0]);
+    }
+
+    /** MiuiHome's Launcher activity: the class that declares its lifecycle. */
+    private Class<?> launcherCls() throws ClassNotFoundException {
+        return firstCls("com.miui.home.launcher.BaseLauncher", "com.miui.home.launcher.Launcher");
+    }
+
+    private static Method declared(Class<?> c, String name, Class<?>... params) {
+        try {
+            return c.getDeclaredMethod(name, params);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private Class<?> safeCls(String n) {
         try {
             return cls(n);
@@ -257,12 +294,28 @@ public class Module extends XposedModule implements IconSync.Host {
                     isDefault.setBoolean(chain.getThisObject(), true);
                     return chain.proceed();
                 });
-        Class<?> buildConfig = cls("com.miui.home.common.utils.BuildConfigUtils");
-        currentDefaultHome = buildConfig.getDeclaredMethod("getCurrentDefaultHome");
+        overviewObserver = cls("com.miui.home.recents.OverviewComponentObserver");
+        Class<?> buildConfig = safeCls("com.miui.home.common.utils.BuildConfigUtils");
+        if (buildConfig != null) {
+            currentDefaultHome = buildConfig.getDeclaredMethod("getCurrentDefaultHome");
+        } else { // the tablet launcher keeps this in its Utilities, and the home component is looked up here
+            buildConfig = cls("com.miui.home.launcher.common.Utilities");
+            // With another launcher as the default it also sets itself up for a recents screen apart from
+            // its Launcher. While it works that out, it is told there is no other launcher.
+            hook(buildConfig.getDeclaredMethod("getDefaultHomeResolveInfo", Context.class))
+                    .intercept(chain -> pickingOverview.get() != null ? null : chain.proceed());
+            hook(overviewObserver.getDeclaredMethod("updateOverviewTargets")).intercept(chain -> {
+                pickingOverview.set(Boolean.TRUE);
+                try {
+                    return chain.proceed();
+                } finally {
+                    pickingOverview.remove();
+                }
+            });
+        }
         // Lets the gesture toggle in MiuiHome's settings skip the "make MiuiHome default" dialog.
         hook(buildConfig.getDeclaredMethod("isUseMiuiHomeAsDefaultHome", Context.class))
                 .intercept(chain -> true);
-        overviewObserver = cls("com.miui.home.recents.OverviewComponentObserver");
         // Recents only sends its stock task-click animation when home and overview are one and the same.
         hook(overviewObserver.getDeclaredMethod("isHomeAndOverviewSame")).intercept(chain -> true);
     }
@@ -321,7 +374,7 @@ public class Module extends XposedModule implements IconSync.Host {
             }
         }
         if (!hooked) log(Log.INFO, TAG, "no sign of the recents animation starting on this build; a quick swipe may wait");
-        Class<?> nav = cls("com.miui.home.recents.NavStubView");
+        Class<?> nav = cls(padGestures ? "com.miui.home.recents.GestureMode" : "com.miui.home.recents.NavStubView");
         Class<?> animType = cls("com.miui.home.recents.util.RectFSpringAnim$AnimType");
         hook(nav.getDeclaredMethod("setWindowAnimType", animType)).intercept(chain -> {
             Object t = chain.getArg(0);
@@ -374,6 +427,10 @@ public class Module extends XposedModule implements IconSync.Host {
             }
             return chain.proceed();
         });
+        if (padGestures) {
+            hookPadGestures();
+            return;
+        }
         // MiuiHome runs its home-screen gesture (the screen shrinking under the finger, recents sliding in)
         // only when its own Launcher is on top. The real launcher counts as that; its picture stands in.
         hook(nav.getDeclaredMethod("isLauncherOnTop")).intercept(chain -> {
@@ -414,39 +471,91 @@ public class Module extends XposedModule implements IconSync.Host {
                 return true;
             }
             if (a == MotionEvent.ACTION_DOWN) {
-                gestureDownAt = SystemClock.uptimeMillis();
-                if (heldUp != null) heldUp.run();
-                touching = true;
-                openMode = false;
-                hole = null;
-                gestureTop = topComponent();
                 // (lingering after a swipe home, MiuiHome's Launcher is still standing in for the real one)
-                boolean lingering = lingerUntil != 0 && launcherResumed;
-                lingerUntil = 0;
-                boolean atHome = lingering || foregroundIsHome();
-                homeGesture = atHome && ownLauncher() != null && homePicture() != null;
-                if (homeGesture) bringOwnLauncherFront();
-                coldGesture = proxyMode() && !atHome && ownLauncher() == null;
-                gestureX = ev.getRawX();
-                gestureY = ev.getRawY();
+                gestureDown(ev.getRawX(), ev.getRawY(), topComponent(),
+                        (lingerUntil != 0 && launcherResumed) || foregroundIsHome());
             } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                touching = false;
-                if (homeGesture) {
-                    main.postDelayed(this::catchTouches, 24);
-                    for (long wait : new long[]{120, 280, 480, 800}) main.postDelayed(this::endHomeGestureIfRested, wait);
-                }
-                // Right after MiuiHome restarts its Launcher does not exist yet, and this first swipe cannot
-                // be animated. It must still do what was asked: an upward swipe goes home.
-                float up = gestureY - ev.getRawY();
-                if (coldGesture && a == MotionEvent.ACTION_UP && up > 250 && up > Math.abs(ev.getRawX() - gestureX)) {
-                    main.postDelayed(() -> {
-                        if (!foregroundIsHome() && !animatingNow()) openRealHome();
-                    }, 150);
-                }
-                coldGesture = false;
+                gestureUp(ev.getRawX(), ev.getRawY(), a == MotionEvent.ACTION_UP);
             }
             return chain.proceed();
         });
+    }
+
+    /**
+     * The tablet launcher has no gesture window along the bottom edge. It watches every touch on the screen,
+     * picks what a swipe would do as the finger comes down, and only later decides that it is a swipe.
+     */
+    private void hookPadGestures() throws Throwable {
+        // To the tablet launcher the real launcher is one more app. While its picture can stand in, it is home.
+        hook(cls("com.miui.home.recents.GestureModeHelper").getDeclaredMethod("isHomeStackVisible", TaskInfo.class))
+                .intercept(chain -> (padHome && proxyMode()) || (Boolean) chain.proceed());
+        Class<?> input = cls("com.miui.home.recents.GestureInputHelper");
+        Class<?> entry = safeCls("com.miui.home.recents.InterceptingGestureInputHelper");
+        Method onInput = entry == null ? null : declared(entry, "onInputEvent", InputEvent.class);
+        if (onInput == null) onInput = input.getDeclaredMethod("onInputEvent", InputEvent.class);
+        hook(onInput).intercept(chain -> {
+            if (chain.getArg(0) instanceof MotionEvent && proxyMode()) {
+                MotionEvent ev = (MotionEvent) chain.getArg(0);
+                int a = ev.getActionMasked();
+                if (a == MotionEvent.ACTION_DOWN) {
+                    padSwiping = false;
+                    padX = ev.getRawX();
+                    padY = ev.getRawY();
+                    padTop = topComponent();
+                    padAtHome = (lingerUntil != 0 && launcherResumed) || foregroundIsHome();
+                    padHome = padAtHome && ownLauncher() != null && homePicture() != null;
+                } else if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && padSwiping) {
+                    padSwiping = false;
+                    gestureUp(ev.getRawX(), ev.getRawY(), a == MotionEvent.ACTION_UP);
+                }
+            }
+            return chain.proceed();
+        });
+        hook(input.getDeclaredMethod("onTriggerGestureSuccess")).intercept(chain -> {
+            if (proxyMode()) {
+                padSwiping = true;
+                gestureDown(padX, padY, padTop, padAtHome);
+            }
+            return chain.proceed();
+        });
+        hook(cls("com.miui.home.recents.GestureModeHome").getDeclaredMethod("checkIfStartHome")).intercept(chain -> {
+            if (!proxyMode()) return chain.proceed();
+            bringOwnLauncherFront();
+            return null;
+        });
+    }
+
+    /** A swipe has begun. {@code top} and {@code atHome} are what was on screen when the finger came down. */
+    private void gestureDown(float x, float y, ComponentName top, boolean atHome) {
+        gestureDownAt = SystemClock.uptimeMillis();
+        if (heldUp != null) heldUp.run();
+        touching = true;
+        openMode = false;
+        hole = null;
+        gestureTop = top;
+        lingerUntil = 0;
+        homeGesture = atHome && ownLauncher() != null && homePicture() != null;
+        if (homeGesture) bringOwnLauncherFront();
+        coldGesture = proxyMode() && !atHome && ownLauncher() == null;
+        gestureX = x;
+        gestureY = y;
+    }
+
+    private void gestureUp(float x, float y, boolean lifted) {
+        touching = false;
+        if (homeGesture) {
+            main.postDelayed(this::catchTouches, 24);
+            for (long wait : new long[]{120, 280, 480, 800}) main.postDelayed(this::endHomeGestureIfRested, wait);
+        }
+        // Right after MiuiHome restarts its Launcher does not exist yet, and this first swipe cannot
+        // be animated. It must still do what was asked: an upward swipe goes home.
+        float up = gestureY - y;
+        if (coldGesture && lifted && up > 250 && up > Math.abs(x - gestureX)) {
+            main.postDelayed(() -> {
+                if (!foregroundIsHome() && !animatingNow()) openRealHome();
+            }, 150);
+        }
+        coldGesture = false;
     }
 
     /** True while a gesture is being animated or any of MiuiHome's window animations is still moving. */
@@ -458,8 +567,14 @@ public class Module extends XposedModule implements IconSync.Host {
     /** A finished swipe-home leaves MiuiHome's Launcher in front; hand over to the real home. */
     private void hookHomeHandoff() throws Throwable {
         Class<?> wtc = cls("com.android.systemui.shared.recents.system.WindowTransitionCompat");
-        Method finish = wtc.getDeclaredMethod("finishTransition",
-                boolean.class, boolean.class, boolean.class, int.class);
+        Method finish = declared(wtc, "finishTransition", boolean.class, boolean.class, boolean.class, int.class);
+        if (finish == null) { // other builds pass other things after "to home"
+            for (Method m : wtc.getDeclaredMethods()) {
+                if (m.getName().equals("finishTransition") && m.getParameterCount() > 0
+                        && m.getParameterTypes()[0] == boolean.class) finish = m;
+            }
+        }
+        if (finish == null) throw new NoSuchMethodException("WindowTransitionCompat.finishTransition");
         hook(finish).intercept(chain -> {
             // the slot gets its icon back before MiuiHome drops the floating one, never a frame after
             settled = true; // a spring may still twitch for a frame or two; that is not movement any more
@@ -490,7 +605,7 @@ public class Module extends XposedModule implements IconSync.Host {
     }
 
     private void hookLauncherLifecycle() throws Throwable {
-        Class<?> bl = cls("com.miui.home.launcher.BaseLauncher");
+        Class<?> bl = launcherCls();
         stateClass = cls("com.miui.home.launcher.LauncherState");
         isInState = bl.getMethod("isInState", stateClass);
 
@@ -611,9 +726,13 @@ public class Module extends XposedModule implements IconSync.Host {
     private static void resolveStates() {
         try {
             if (overviewState == null) { // LauncherState initialises only once the app is up
-                overviewState = stateClass.getField("OVERVIEW").get(null);
-                overviewWindowState = stateClass.getField("OVERVIEW_WINDOW").get(null);
                 normalState = stateClass.getField("NORMAL").get(null);
+                try {
+                    overviewWindowState = stateClass.getField("OVERVIEW_WINDOW").get(null);
+                } catch (NoSuchFieldException e) {
+                    // the tablet launcher has the one recents state
+                }
+                overviewState = stateClass.getField("OVERVIEW").get(null);
             }
         } catch (Throwable t) {
             // stays unknown; callers treat that as "do nothing"
@@ -635,10 +754,17 @@ public class Module extends XposedModule implements IconSync.Host {
 
     /** The swipe-home window shrinks into the app's icon in the real launcher when it is known. */
     private void hookIconTarget() throws Throwable {
-        Class<?> nav = cls("com.miui.home.recents.NavStubView");
-        Field targetRect = nav.getDeclaredField("mAppToHomeTargetRect");
-        targetRect.setAccessible(true);
-        hook(nav.getDeclaredMethod("getClosingApp", cls("com.miui.home.launcher.BaseLauncher"), boolean.class))
+        // (the tablet launcher is handed the rect to fill in, and keeps the closing task itself)
+        Class<?> nav = cls(padGestures ? "com.miui.home.recents.GestureModeApp" : "com.miui.home.recents.NavStubView");
+        Field targetRect = padGestures ? null : nav.getDeclaredField("mAppToHomeTargetRect");
+        if (targetRect != null) targetRect.setAccessible(true);
+        Field runningTask = padGestures ? cls("com.miui.home.recents.GestureMode").getDeclaredField("mRunningTaskInfo") : null;
+        if (runningTask != null) runningTask.setAccessible(true);
+        Method closingApp = padGestures ? nav.getDeclaredMethod("getClosingApp", launcherCls())
+                : nav.getDeclaredMethod("getClosingApp", launcherCls(), boolean.class);
+        Method closingTarget = padGestures ? nav.getDeclaredMethod("findClosingAnimTarget", Rect.class, int.class, int.class)
+                : nav.getDeclaredMethod("findClosingAnimTarget", boolean.class, ActivityManager.RunningTaskInfo.class);
+        hook(closingApp)
                 .intercept(chain -> {
                     Object r = chain.proceed();
                     if (r != null) {
@@ -649,10 +775,11 @@ public class Module extends XposedModule implements IconSync.Host {
                     return r;
                 });
         // With no icon of its own to aim at, MiuiHome sets a default spot; swap in the real launcher's icon.
-        hook(nav.getDeclaredMethod("findClosingAnimTarget", boolean.class, ActivityManager.RunningTaskInfo.class))
+        hook(closingTarget)
                 .intercept(chain -> {
                     gestureClosing = null;
-                    ActivityManager.RunningTaskInfo task = (ActivityManager.RunningTaskInfo) chain.getArg(1);
+                    ActivityManager.RunningTaskInfo task = (ActivityManager.RunningTaskInfo)
+                            (runningTask != null ? runningTask.get(chain.getThisObject()) : chain.getArg(1));
                     if (task != null && task.baseActivity != null) {
                         gestureClosing = task.baseActivity.getPackageName();
                         closingComponent = task.baseActivity;
@@ -680,12 +807,13 @@ public class Module extends XposedModule implements IconSync.Host {
                         return r;
                     }
                     // MiuiHome's own hidden desktop may hold an icon for this app; the real one wins
-                    ((Rect) targetRect.get(chain.getThisObject())).set(icon);
+                    ((Rect) (targetRect != null ? targetRect.get(chain.getThisObject()) : chain.getArg(0))).set(icon);
                     aimed(pkg, icon, "gesture");
                     lastTargetRect = new Rect(icon);
                     setHole(icon);
                     lastTargetAt = now;
-                    return floatingTarget(((View) chain.getThisObject()).getContext(), icon,
+                    Object host = chain.getThisObject();
+                    return floatingTarget(host instanceof View ? ((View) host).getContext() : app, icon,
                             homePicture(), closingComponent);
                 });
 
@@ -799,7 +927,7 @@ public class Module extends XposedModule implements IconSync.Host {
      * once, as on stock; anywhere else it is passed on once the real launcher is back.
      */
     private void hookPictureTouches() throws Throwable {
-        Method dispatch = cls("com.miui.home.launcher.BaseLauncher")
+        Method dispatch = launcherCls()
                 .getMethod("dispatchTouchEvent", MotionEvent.class);
         hook(dispatch).intercept(chain -> {
             Activity a = (Activity) chain.getThisObject();
@@ -815,7 +943,7 @@ public class Module extends XposedModule implements IconSync.Host {
             return true;
         });
         // while a swipe home is still animating, touches arrive by this route instead
-        Method consumer = cls("com.miui.home.recents.NavStubView")
+        Method consumer = cls(padGestures ? "com.miui.home.recents.GestureModeApp" : "com.miui.home.recents.NavStubView")
                 .getDeclaredMethod("onInputConsumerEvent", MotionEvent.class);
         hook(consumer).intercept(chain -> {
             if (!proxyMode()) return chain.proceed();
@@ -884,7 +1012,13 @@ public class Module extends XposedModule implements IconSync.Host {
                     && (app == null ? floatTargetApp == null : app.equals(floatTargetApp))) return floatTarget;
             Drawable d = IconSync.iconDrawable(c, icon, source);
             if (d == null) return null;
-            View v = (View) cls("com.miui.home.launcher.ShortcutIcon").getConstructor(Context.class).newInstance(c);
+            Class<?> iconCls = cls("com.miui.home.launcher.ShortcutIcon");
+            View v;
+            try {
+                v = (View) iconCls.getConstructor(Context.class).newInstance(c);
+            } catch (NoSuchMethodException e) { // the tablet launcher only has the one layouts are inflated with
+                v = (View) iconCls.getConstructor(Context.class, AttributeSet.class).newInstance(c, null);
+            }
             v.setTag(FLOAT_TAG, new Object[]{new Rect(icon), d});
             // MiuiHome's floating icon layers read the icon's tag as a ShortcutInfo
             Object info = cls("com.miui.home.launcher.ShortcutInfo").getConstructor().newInstance();
@@ -914,7 +1048,8 @@ public class Module extends XposedModule implements IconSync.Host {
     }
 
     private void hookFloating(String name, MarkedValue value, Class<?>... params) {
-        for (Class<?> c : new Class<?>[]{safeCls("com.miui.home.launcher.ShortcutIcon"), safeCls(TARGET_IFACE)}) {
+        for (Class<?> c : new Class<?>[]{safeCls("com.miui.home.launcher.ShortcutIcon"), safeCls(TARGET_IFACES[0]),
+                safeCls(TARGET_IFACES[1])}) {
             if (c == null) continue;
             try {
                 Method m = c.getDeclaredMethod(name, params);
@@ -1063,7 +1198,7 @@ public class Module extends XposedModule implements IconSync.Host {
         Object companion = sm.getField("Companion").get(null);
         Object state = companion.getClass().getMethod("getInstance").invoke(companion);
         long asked = SystemClock.uptimeMillis();
-        boolean sent = (Boolean) state.getClass().getMethod("sendEvent", cls("com.miui.home.common.recents.event.Event"))
+        boolean sent = (Boolean) state.getClass().getMethod("sendEvent", firstCls("com.miui.home.common.recents.event.Event", "com.miui.home.recents.event.Event"))
                 .invoke(state, event);
         if (sent) {
             // MiuiHome can accept the tap and still drop it, when it arrives while the last animation is being
@@ -1115,13 +1250,24 @@ public class Module extends XposedModule implements IconSync.Host {
         }
     }
 
+    /** The default home, whatever MiuiHome is being told about it. */
+    private static ComponentName realHome() throws Throwable {
+        if (currentDefaultHome != null) return (ComponentName) currentDefaultHome.invoke(null);
+        Application app = currentApplication();
+        if (app == null) return null;
+        ResolveInfo ri = app.getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return ri == null || ri.activityInfo == null ? null
+                : new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name);
+    }
+
     /** The default home's package, or null when it cannot be told. */
     private static String currentHome() {
         long now = SystemClock.uptimeMillis();
         if (now - homeCacheAt < 1500) return homeCache;
         String home = null;
         try {
-            ComponentName cn = (ComponentName) currentDefaultHome.invoke(null);
+            ComponentName cn = realHome();
             home = cn == null ? null : cn.getPackageName();
         } catch (Throwable t) {
             // unknown
@@ -1157,7 +1303,7 @@ public class Module extends XposedModule implements IconSync.Host {
             resolveStates();
             if (overviewState == null) return true;
             return (Boolean) isInState.invoke(a, overviewState)
-                    || (Boolean) isInState.invoke(a, overviewWindowState);
+                    || (overviewWindowState != null && (Boolean) isInState.invoke(a, overviewWindowState));
         } catch (Throwable t) {
             return true; // when unsure, never pull recents away
         }
@@ -1977,7 +2123,7 @@ public class Module extends XposedModule implements IconSync.Host {
         try {
             Application app = currentApplication();
             homeCacheAt = 0;
-            ComponentName home = (ComponentName) currentDefaultHome.invoke(null);
+            ComponentName home = realHome();
             if (app == null || home == null || ownPackage.equals(home.getPackageName())
                     || isSetupOrResolver(home.getPackageName())) return;
             synchronized (Module.class) {
@@ -2006,7 +2152,7 @@ public class Module extends XposedModule implements IconSync.Host {
         try {
             Application app = currentApplication();
             homeCacheAt = 0;
-            ComponentName home = (ComponentName) currentDefaultHome.invoke(null);
+            ComponentName home = realHome();
             if (app == null || home == null || ownPackage.equals(home.getPackageName())
                     || isSetupOrResolver(home.getPackageName())) return;
             Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
