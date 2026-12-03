@@ -1137,6 +1137,20 @@ public class Module extends XposedModule implements IconSync.Host {
         hookFloating("onEnterHomeAnimStart", m -> null);
         hookFloating("onEnterHomeAnimFinish", m -> null);
         hookFloating("showIcon", m -> null);
+        // Halfway back home MiuiHome swaps the flying icon over to the real icon's own drawable, for icons that
+        // have a special back animation. The other launcher's icon has none, so the swap put nothing in: the
+        // flying icon vanished there and the slot stayed empty until MiuiHome let go of the whole transition.
+        Class<?> flying = safeCls("com.miui.home.recents.views.FloatingIconView2");
+        Method useBackAnim = flying == null ? null : declared(flying, "useBackAnim");
+        Method animTarget = flying == null ? null : declared(flying, "getAnimTarget");
+        if (useBackAnim != null && animTarget != null) {
+            try {
+                hook(useBackAnim).intercept(chain ->
+                        floatMark(animTarget.invoke(chain.getThisObject())) != null ? (Object) false : chain.proceed());
+            } catch (Throwable t) {
+                log(Log.WARN, TAG, "float hook useBackAnim failed", t);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- icon launches
