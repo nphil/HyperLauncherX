@@ -645,7 +645,9 @@ public class Module extends XposedModule implements IconSync.Host {
                 Runnable back = () -> {
                     if (left[0]) return;
                     left[0] = true;
-                    openRealHome();
+                    // A tap that came while this Launcher was being brought up has already started its app. The
+                    // real launcher put in front now would cover that app, and the tap would be lost.
+                    if (launchingAt < warmStartedAt && pendingLaunch == null) openRealHome();
                     if (++warmRuns == 1) main.postDelayed(prewarm, 500); // once more, from having been put away
                 };
                 if (pm.isInteractive()) {
@@ -2099,6 +2101,7 @@ public class Module extends XposedModule implements IconSync.Host {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
             if (unseen) {
                 prewarming = true;
+                warmStartedAt = SystemClock.uptimeMillis();
                 app.startActivity(home, noAnimation(app).toBundle());
                 main.postDelayed(() -> prewarming = false, 3000);
                 return;
@@ -2113,6 +2116,7 @@ public class Module extends XposedModule implements IconSync.Host {
     }
 
     private static volatile int warmRuns; // how often the Launcher now alive has been brought up ahead of use
+    private static volatile long warmStartedAt; // when the latest of those began
 
     private static PowerManager pm() {
         return (PowerManager) currentApplication().getSystemService(Context.POWER_SERVICE);
@@ -2133,6 +2137,7 @@ public class Module extends XposedModule implements IconSync.Host {
             try {
                 if (touching || !foregroundIsHome()) return;
                 prewarming = true;
+                warmStartedAt = SystemClock.uptimeMillis();
                 app.startActivity(home, opts);
                 main.postDelayed(() -> prewarming = false, 3000);
             } catch (Throwable t) {

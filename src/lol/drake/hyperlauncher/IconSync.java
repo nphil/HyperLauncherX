@@ -312,7 +312,15 @@ final class IconSync {
         standIn = false;
         main.post(() -> {
             Activity h = homeRef.get();
-            if (h != null && resumed) playWaiting(h);
+            if (h != null && resumed) {
+                // Straight after coming back from being stopped the launcher has not drawn yet and takes no
+                // touch: one played now is lost. It is played once the launcher has settled.
+                if (handoffActive) afterHandoff = () -> {
+                    Activity x = homeRef.get();
+                    if (x != null && resumed) playWaiting(x);
+                };
+                else playWaiting(h);
+            }
             Runnable f = afterResume;
             afterResume = null;
             if (f == null || !resumed) return;
@@ -1498,6 +1506,7 @@ final class IconSync {
      * again on top of it: its animations are cut to nothing until it has settled, then MiuiHome is told.
      */
     private static boolean coveredPending;
+    private static Runnable afterHandoff; // a touch held back until the launcher has drawn its first frames
     private static WeakReference<View> hiddenDecor;
 
     /**
@@ -1547,6 +1556,9 @@ final class IconSync {
             }
             savedScale = -1f;
         }
+        Runnable held = afterHandoff;
+        afterHandoff = null;
+        if (held != null) held.run();
         send(touched ? MSG_TOUCH : MSG_READY, 0, null, null);
     }
 
