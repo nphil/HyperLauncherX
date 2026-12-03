@@ -929,6 +929,18 @@ public class Module extends XposedModule implements IconSync.Host {
                 return r;
             });
         }
+        // Hiding the views once is not enough: every state the dock goes through (home, recents, an app, the
+        // gestures between) ends in a transaction that is executed here, and the animation that applies it makes
+        // the dock view visible again whenever its alpha is above 0. A transaction made fully transparent keeps
+        // the dock view invisible, which also takes no touches.
+        Class<?> tx = safeCls("com.miui.home.launcher.dock.v3.view.DockViewManager$TransactionImpl");
+        if (tx != null) {
+            Method setAlpha = tx.getDeclaredMethod("setAlpha", float.class);
+            hook(tx.getDeclaredMethod("execute")).intercept(chain -> {
+                if (proxyMode()) setAlpha.invoke(chain.getThisObject(), 0f);
+                return chain.proceed();
+            });
+        }
         // and a swipe up is the gesture from its first pixel, with no dock to pull up first
         hook(cls("com.miui.home.recents.GestureTouchEventTracker").getDeclaredMethod("isUseDockFollowGesture"))
                 .intercept(chain -> !proxyMode() && (Boolean) chain.proceed());
