@@ -218,12 +218,12 @@ public class Module extends XposedModule implements IconSync.Host {
         String[] names = {"default-home flag", "launcher stays alive", "app thread", "gesture tracking",
                 "home hand-off", "launcher lifecycle", "leaving recents", "gesture setting", "icon target",
                 "floating icon", "home blur", "home gesture blur", "wallpaper zoom",
-                "touches on the picture", "light desktop"};
+                "touches on the picture", "light desktop", "no dock"};
         ThrowingRunnable[] groups = {this::hookDefaultHomeFlag, this::hookFallbackHome, this::hookAppThread,
                 this::hookGestureTracking, this::hookHomeHandoff, this::hookLauncherLifecycle,
                 this::hookLeavingRecents, this::hookGestureSetting, this::hookIconTarget,
                 this::hookFloatingIcon, this::hookHomeBlur, this::hookHomeGestureBlur, this::hookWallpaperZoom,
-                this::hookPictureTouches, this::hookLightDesktop};
+                this::hookPictureTouches, this::hookLightDesktop, this::hookDock};
         for (int i = 0; i < groups.length; i++) {
             all++;
             ok += guard(names[i], groups[i]);
@@ -904,6 +904,32 @@ public class Module extends XposedModule implements IconSync.Host {
             }
         }
         if (hooked == 0) log(Log.INFO, TAG, "this build fills its desktop some other way; it stays in memory");
+    }
+
+    /**
+     * The tablet launcher puts a dock of its own home screen's apps over other apps and over recents.
+     * With another launcher as the home it is not that launcher's dock, and it stays away.
+     */
+    private void hookDock() throws Throwable {
+        Class<?> wm = safeCls("com.miui.home.launcher.dock.v3.view.DockWindowManager");
+        if (wm == null) return; // no such dock on this build
+        Field root = wm.getDeclaredField("dockRootView");
+        Field bar = wm.getDeclaredField("dockView");
+        root.setAccessible(true);
+        bar.setAccessible(true);
+        for (String name : new String[]{"createWindow", "reparentToWindow", "reparentToLauncher"}) {
+            hook(wm.getDeclaredMethod(name)).intercept(chain -> {
+                Object r = chain.proceed();
+                if (proxyMode()) {
+                    ((View) root.get(chain.getThisObject())).setVisibility(View.GONE);
+                    ((View) bar.get(chain.getThisObject())).setVisibility(View.GONE);
+                }
+                return r;
+            });
+        }
+        // and a swipe up is the gesture from its first pixel, with no dock to pull up first
+        hook(cls("com.miui.home.recents.GestureTouchEventTracker").getDeclaredMethod("isUseDockFollowGesture"))
+                .intercept(chain -> !proxyMode() && (Boolean) chain.proceed());
     }
 
     private static volatile long aimLoggedAt;
