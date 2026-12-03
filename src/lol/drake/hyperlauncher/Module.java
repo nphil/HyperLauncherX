@@ -147,6 +147,7 @@ public class Module extends XposedModule implements IconSync.Host {
     private static volatile boolean padHome, padAtHome, padSwiping;
     private static volatile float padX, padY;
     private static volatile ComponentName padTop;
+    private static volatile boolean desktopLeftOut;
     private static Class<?> stateClass;
     private static Method isInState;
     private static Object overviewState;
@@ -217,12 +218,12 @@ public class Module extends XposedModule implements IconSync.Host {
         String[] names = {"default-home flag", "launcher stays alive", "app thread", "gesture tracking",
                 "home hand-off", "launcher lifecycle", "leaving recents", "gesture setting", "icon target",
                 "floating icon", "home blur", "home gesture blur", "wallpaper zoom",
-                "touches on the picture"};
+                "touches on the picture", "light desktop"};
         ThrowingRunnable[] groups = {this::hookDefaultHomeFlag, this::hookFallbackHome, this::hookAppThread,
                 this::hookGestureTracking, this::hookHomeHandoff, this::hookLauncherLifecycle,
                 this::hookLeavingRecents, this::hookGestureSetting, this::hookIconTarget,
                 this::hookFloatingIcon, this::hookHomeBlur, this::hookHomeGestureBlur, this::hookWallpaperZoom,
-                this::hookPictureTouches};
+                this::hookPictureTouches, this::hookLightDesktop};
         for (int i = 0; i < groups.length; i++) {
             all++;
             ok += guard(names[i], groups[i]);
@@ -744,6 +745,10 @@ public class Module extends XposedModule implements IconSync.Host {
         hook(overviewObserver.getDeclaredMethod("updateOverviewTargets")).intercept(chain -> {
             homeChangedAt = SystemClock.uptimeMillis();
             homeCacheAt = 0;
+            if (desktopLeftOut && !proxyMode()) { // MiuiHome is the home again and wants its desktop back
+                log(Log.INFO, TAG, "MiuiHome is the default home again: restarting it to load its desktop");
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
             Application app = currentApplication();
             if (app != null) IconSync.listen(app);
             watchGestureSetting();
@@ -873,6 +878,32 @@ public class Module extends XposedModule implements IconSync.Host {
                 });
             }
         }
+    }
+
+    /**
+     * MiuiHome's own desktop is never seen while another launcher is the home. Its icons, folders, widgets
+     * and app list are left out, so they take up no memory. Should MiuiHome become the home again, it
+     * starts afresh and loads them.
+     */
+    private void hookLightDesktop() {
+        int hooked = 0;
+        for (String name : new String[]{"com.miui.home.launcher.Launcher", "com.miui.home.launcher.BaseLauncher"}) {
+            Class<?> c = safeCls(name);
+            if (c == null) continue;
+            // (asked for one by one: listing every method of the Launcher fails on builds whose Launcher
+            // mentions classes that were left out of them)
+            for (Method m : new Method[]{declared(c, "bindItem", safeCls("com.miui.home.launcher.ItemInfo")),
+                    declared(c, "bindAllApplications", ArrayList.class)}) {
+                if (m == null) continue;
+                hook(m).intercept(chain -> {
+                    if (!proxyMode()) return chain.proceed();
+                    desktopLeftOut = true;
+                    return null;
+                });
+                hooked++;
+            }
+        }
+        if (hooked == 0) log(Log.INFO, TAG, "this build fills its desktop some other way; it stays in memory");
     }
 
     private static volatile long aimLoggedAt;
