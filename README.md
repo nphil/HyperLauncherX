@@ -1,8 +1,10 @@
-# HyperLauncher
+# HyperLauncherX
+
+> HyperLauncherX is a fork of [HyperLauncher](https://github.com/drake-lol/HyperLauncher) by drake-lol, who built the original for Xiaomi phones. This fork adds Xiaomi tablet support and is growing into a wider set of HyperOS gesture features for third-party launchers.
 
 An LSPosed module that lets HyperOS full-screen gestures work with any third-party launcher, with the stock animations.
 
-On HyperOS, switching the default launcher away from the system one turns gesture navigation off. HyperLauncher keeps it on, and keeps the system launcher (MiuiHome) alive in the background as the gesture and recents host. Your own launcher stays the home screen. Opening and closing apps uses MiuiHome's own icon-to-window animation, aimed at the icons of your launcher.
+On HyperOS, switching the default launcher away from the system one turns gesture navigation off. HyperLauncherX keeps it on, and keeps the system launcher (MiuiHome) alive in the background as the gesture and recents host. Your own launcher stays the home screen. Opening and closing apps uses MiuiHome's own icon-to-window animation, aimed at the icons of your launcher.
 
 | Open and close | Back gesture | Quick switch | Rapid open/close |
 |---|---|---|---|
@@ -35,16 +37,16 @@ Tested with Smart Launcher and Lawnchair. Other launchers should work: Launcher3
 
 ## Install
 
-1. Install `HyperLauncher.apk` from the [latest release](https://github.com/drake-lol/HyperLauncher/releases/latest).
+1. Install `HyperLauncherX.apk` from the [latest release](https://github.com/nphil/HyperLauncherX/releases/latest).
 2. Enable the module in LSPosed and tick its scope:
    - `com.miui.home` (System launcher)
    - your launcher, for example `ginlemon.flowerfree` or `app.lawnchair`
 3. Set your launcher as the default home app.
-4. Open the HyperLauncher app and follow it.
+4. Open the HyperLauncherX app and follow it.
 
 ## The setup screen
 
-Opening HyperLauncher from the app drawer shows whether everything is in place:
+Opening HyperLauncherX from the app drawer shows whether everything is in place:
 
 - whether the module is running in the system launcher, and how many of its hook groups took;
 - which launcher is the default, and whether the module is running in it;
@@ -53,7 +55,7 @@ Opening HyperLauncher from the app drawer shows whether everything is in place:
 
 Each failing item says what it needs and, where the app can fix it, has a button: restart the system launcher, restart your launcher, turn gestures on, or open the default-launcher setting.
 
-Restarting works in one of two ways. If the module is already running in the target, the app asks it to restart itself. If it is not (the first time, or after updating from a build older than 1.1), the app uses root, so grant HyperLauncher superuser access in your root manager, or force-stop the system launcher by hand once.
+Restarting works in one of two ways. If the module is already running in the target, the app asks it to restart itself. If it is not (the first time, or after updating from a build older than 1.1), the app uses root, so grant HyperLauncherX superuser access in your root manager, or force-stop the system launcher by hand once.
 
 The declared scope lists Smart Launcher and Lawnchair. To use another launcher, add its package to `meta/META-INF/xposed/scope.list` and rebuild, or tick it by hand in LSPosed if your manager allows it.
 
@@ -134,7 +136,7 @@ build.sh
 libs/                 libxposed API jars
 meta/META-INF/xposed/ module entry point, API level, scope
 res/                  strings
-src/lol/drake/hyperlauncher/
+src/net/nateshome/hyperlauncherx/
     MainActivity.java      the setup screen
     Status.java            how the setup screen asks the hooked processes what state they are in
     Module.java            MiuiHome side

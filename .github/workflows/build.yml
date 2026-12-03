@@ -35,12 +35,12 @@ jobs:
       - name: Build
         run: |
           ./build.sh
-          cp build/module.apk HyperLauncher.apk
+          cp build/module.apk HyperLauncherX.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HyperLauncher
-          path: HyperLauncher.apk
+          name: HyperLauncherX
+          path: HyperLauncherX.apk
 
       # Only with the real key: a release signed with a throwaway one could not be updated later.
       - name: Publish release
@@ -54,5 +54,5 @@ jobs:
           elif gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             echo "Release $GITHUB_REF_NAME already exists; leaving it as it is."
           else
-            gh release create "$GITHUB_REF_NAME" HyperLauncher.apk --title "HyperLauncher ${GITHUB_REF_NAME#v}" --generate-notes
+            gh release create "$GITHUB_REF_NAME" HyperLauncherX.apk --title "HyperLauncherX ${GITHUB_REF_NAME#v}" --generate-notes
           fi

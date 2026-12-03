@@ -1,4 +1,4 @@
-package lol.drake.hyperlauncher;
+package net.nateshome.hyperlauncherx;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
 
-        TextView name = text("HyperLauncher", 15, c.onSurfaceVariant, true);
+        TextView name = text("HyperLauncherX", 15, c.onSurfaceVariant, true);
         name.setLetterSpacing(0.02f);
         page.addView(name, margins(-2, -2, 6, 4, 0, 14));
 
@@ -282,7 +282,7 @@ public final class MainActivity extends Activity {
         boolean thirdParty = home != null && !home.equals(SYSTEM_LAUNCHER);
 
         if (system == null) {
-            out.add(new Item(BAD, "System launcher", "The module is not running in it. Enable HyperLauncher in "
+            out.add(new Item(BAD, "System launcher", "The module is not running in it. Enable HyperLauncherX in "
                     + "LSPosed with System launcher ticked, then restart it.", "Restart",
                     () -> restart(SYSTEM_LAUNCHER, "the system launcher")));
         } else if (!Status.VERSION.equals(system.getString("version"))) {

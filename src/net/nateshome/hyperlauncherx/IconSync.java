@@ -1,4 +1,4 @@
-package lol.drake.hyperlauncher;
+package net.nateshome.hyperlauncherx;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
@@ -58,10 +58,10 @@ import io.github.libxposed.api.XposedModule;
  * of all that. Everything travels over one Messenger, and MiuiHome only listens to the default launcher.
  */
 final class IconSync {
-    static final String ACTION_CONNECT = "lol.drake.hyperlauncher.CONNECT";
-    static final String HANDOFF = "lol.drake.hyperlauncher.HANDOFF";
+    static final String ACTION_CONNECT = "net.nateshome.hyperlauncherx.CONNECT";
+    static final String HANDOFF = "net.nateshome.hyperlauncherx.HANDOFF";
     /** Set when MiuiHome holds a picture of this launcher over the screen while it comes back. */
-    static final String COVERED = "lol.drake.hyperlauncher.COVERED";
+    static final String COVERED = "net.nateshome.hyperlauncherx.COVERED";
     private static final String TAG = Module.TAG;
     private static final String[] TARGETS = {"com.miui.home", "com.mi.android.globallauncher"};
 
@@ -144,7 +144,7 @@ final class IconSync {
                 return false;
             }
         });
-        HandlerThread t = new HandlerThread("HyperLauncherIo", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        HandlerThread t = new HandlerThread("HyperLauncherXIo", android.os.Process.THREAD_PRIORITY_BACKGROUND);
         t.start();
         io = new Handler(t.getLooper());
 

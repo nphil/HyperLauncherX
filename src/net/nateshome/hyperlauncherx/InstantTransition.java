@@ -1,4 +1,4 @@
-package lol.drake.hyperlauncher;
+package net.nateshome.hyperlauncherx;
 
 import android.os.Handler;
 import android.os.IBinder;

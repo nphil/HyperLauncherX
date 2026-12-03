@@ -8,7 +8,7 @@ for round in 1 2 3; do
     x=${xy%,*}; y=${xy#*,}
     adb shell "logcat -c; input swipe $x $y $((x+3)) $((y+2)) $((60 + (i*37)%90)); sleep 2.6"
     n=$((n+1)); L=$(adb shell "logcat -d")
-    if echo "$L" | grep -q "setWindowAnimType  type=OPEN_FROM_HOME"; then ok=$((ok+1)); else echo "  from centre at $xy (#$i): $(echo "$L" | grep -E 'HyperLauncher.*(own animation|icon launch)' | sed -E 's/.*(own animation|icon launch)/\1/' | head -2 | tr '\n' ';') top=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity | sed -E 's/.*u0 ([^ /]+).*/\1/')"; echo "$L" > /tmp/w/stress_miss_$i.log; fi
+    if echo "$L" | grep -q "setWindowAnimType  type=OPEN_FROM_HOME"; then ok=$((ok+1)); else echo "  from centre at $xy (#$i): $(echo "$L" | grep -E 'HyperLauncherX.*(own animation|icon launch)' | sed -E 's/.*(own animation|icon launch)/\1/' | head -2 | tr '\n' ';') top=$(adb shell dumpsys activity activities | grep -m1 topResumedActivity | sed -E 's/.*u0 ([^ /]+).*/\1/')"; echo "$L" > /tmp/w/stress_miss_$i.log; fi
     adb shell "${ways[$((i%5))]}; sleep ${waits[$((i%8))]}"
     i=$((i+1))
   done

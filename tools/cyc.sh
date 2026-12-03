@@ -16,4 +16,4 @@ row=Image.new('RGB',(W*16,H*6))
 for k,i in enumerate(idx): row.paste(Image.open(fs[i]),((k%16)*W,(k//16)*H))
 row.save(f'/tmp/w/{t}_sheet.png'); print(t,len(fs),'frames, every',step)
 PY
-grep -E "HyperLauncher *\(|HyperLauncher:|setWindowAnimType" /tmp/w/$T.log | grep -v MIUIInput | sed -E 's/^[0-9-]+ ([0-9:.]+).*(HyperLauncher[^:]*: |type=)/\1 /' | cut -c1-110
+grep -E "HyperLauncherX *\(|HyperLauncherX:|setWindowAnimType" /tmp/w/$T.log | grep -v MIUIInput | sed -E 's/^[0-9-]+ ([0-9:.]+).*(HyperLauncherX[^:]*: |type=)/\1 /' | cut -c1-110

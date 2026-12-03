@@ -1,4 +1,4 @@
-package lol.drake.hyperlauncher;
+package net.nateshome.hyperlauncherx;
 
 import android.app.Application;
 import android.content.BroadcastReceiver;
@@ -20,7 +20,7 @@ import android.util.Log;
  */
 final class Status {
     static final String VERSION = "1.1";
-    static final String MODULE = "lol.drake.hyperlauncher";
+    static final String MODULE = "net.nateshome.hyperlauncherx";
     static final String ACTION = MODULE + ".STATUS";
 
     static final String CMD = "cmd";
@@ -53,7 +53,7 @@ final class Status {
             try {
                 app.registerReceiver(new Answer(role, source), new IntentFilter(ACTION), Context.RECEIVER_EXPORTED);
             } catch (Throwable t) {
-                Log.w("HyperLauncher", "the setup screen cannot be answered from here", t);
+                Log.w("HyperLauncherX", "the setup screen cannot be answered from here", t);
             }
         };
         main.post(attempt[0]);

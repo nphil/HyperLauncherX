@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="lol.drake.hyperlauncher" android:versionCode="2" android:versionName="1.1">
+    package="net.nateshome.hyperlauncherx" android:versionCode="3" android:versionName="2.0">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
     <queries>
         <package android:name="com.miui.home" />
@@ -10,7 +10,7 @@
         </intent>
     </queries>
     <application
-        android:label="HyperLauncher"
+        android:label="HyperLauncherX"
         android:icon="@mipmap/ic_launcher"
         android:description="@string/desc"
         android:hasCode="true"

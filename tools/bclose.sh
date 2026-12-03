@@ -23,4 +23,4 @@ row=Image.new('RGB',(305*7,664*2))
 for k,i in enumerate(idx): row.paste(Image.open(fs[min(i,len(fs)-1)]),((k%7)*305,(k//7)*664))
 row.save(f'/tmp/w/{t}_all.png')
 PY
-grep -E "HyperLauncher *\(|HyperLauncher:|setWindowAnimType" /tmp/w/$T.log | grep -v MIUIInput | sed -E 's/.*(HyperLauncher[^:]*: |type=)//' | cut -c1-90 | tr '\n' ';' | cut -c1-300; echo
+grep -E "HyperLauncherX *\(|HyperLauncherX:|setWindowAnimType" /tmp/w/$T.log | grep -v MIUIInput | sed -E 's/.*(HyperLauncherX[^:]*: |type=)//' | cut -c1-90 | tr '\n' ';' | cut -c1-300; echo

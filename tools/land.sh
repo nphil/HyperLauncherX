@@ -21,4 +21,4 @@ row=Image.new('RGB',(w*4,h*4),(40,40,40))
 for k,im in enumerate(ims): row.paste(im,((k%4)*w,(k//4)*h))
 row.save(f'/tmp/w/{t}_sheet.png'); print(t,len(fs),'moving',a,b,[i.size for i in ims[:1]])
 PY
-grep -E "HyperLauncher.*closing|setWindowAnimType" /tmp/w/$T.log | cut -c7-150 | head -6
+grep -E "HyperLauncherX.*closing|setWindowAnimType" /tmp/w/$T.log | cut -c7-150 | head -6

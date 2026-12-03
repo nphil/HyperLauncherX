@@ -22,4 +22,4 @@ row=Image.new('RGB',(305*7,664*2))
 for k,i in enumerate(idx): row.paste(Image.open(fs[i]),((k%7)*305,(k//7)*664))
 row.save(f'/tmp/w/{t}_sheet.png')
 PY
-grep -E "HyperLauncher.*closing|setWindowAnimType|START u0.*(HomeScreen|Lawnchair)" /tmp/w/$T.log | cut -c7-130 | tail -5
+grep -E "HyperLauncherX.*closing|setWindowAnimType|START u0.*(HomeScreen|Lawnchair)" /tmp/w/$T.log | cut -c7-130 | tail -5

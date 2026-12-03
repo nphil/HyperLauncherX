@@ -27,4 +27,4 @@ adb shell "input tap $X $Y; sleep 3"; say "19 tap icon after MiuiHome restart" a
 adb shell "am force-stop $H; sleep 2; $fl; sleep 4"; say "20 launcher killed, flick home" home
 adb shell "input tap $X $Y; sleep 3"; say "21 tap icon after launcher restart" a
 adb shell "input keyevent KEYCODE_HOME; sleep 2"
-echo "battery: $((20-bad)) of 20 steps right"; adb logcat -d | grep -E "FATAL EXCEPTION|HyperLauncher.*(failed|refused)" | grep -v adbd | head -4 | cut -c1-200
+echo "battery: $((20-bad)) of 20 steps right"; adb logcat -d | grep -E "FATAL EXCEPTION|HyperLauncherX.*(failed|refused)" | grep -v adbd | head -4 | cut -c1-200

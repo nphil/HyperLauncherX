@@ -1,4 +1,4 @@
-package lol.drake.hyperlauncher;
+package net.nateshome.hyperlauncherx;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -59,7 +59,7 @@ import io.github.libxposed.api.XposedModule;
  * launcher stands in for it while MiuiHome's animations run, so they look as they do on stock.
  */
 public class Module extends XposedModule implements IconSync.Host {
-    static final String TAG = "HyperLauncher";
+    static final String TAG = "HyperLauncherX";
     static final String FSG = "force_fsg_nav_bar";
 
     private static final long DEDUPE_MS = 400;
@@ -1898,7 +1898,7 @@ public class Module extends XposedModule implements IconSync.Host {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-        lp.setTitle("HyperLauncherCover");
+        lp.setTitle("HyperLauncherXCover");
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.setFitInsetsTypes(0); // the picture is of the whole display; keep it exactly there
         lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
@@ -2185,7 +2185,7 @@ public class Module extends XposedModule implements IconSync.Host {
                 if (Settings.Global.getInt(c.getContentResolver(), "ag_instant", 1) == 0) {
                     return ActivityOptions.makeCustomAnimation(c, 0, 0);
                 }
-                Object t = new android.window.RemoteTransition(new InstantTransition(), "HyperLauncherInstant");
+                Object t = new android.window.RemoteTransition(new InstantTransition(), "HyperLauncherXInstant");
                 InstantTransition.whenShown = done -> {
                     Module m = self;
                     if (m == null) done.run();

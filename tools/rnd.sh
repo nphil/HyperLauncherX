@@ -7,9 +7,9 @@ for i in $(seq 1 $N); do
   xy=${@:$((RANDOM%n+1)):1}; x=${xy%,*}; y=${xy#*,}
   w=$(awk -v r=$RANDOM 'BEGIN{print 0.5+r%25/10}'); c=${closes[$((RANDOM%${#closes[@]}))]}; d=$(awk -v r=$RANDOM 'BEGIN{print 0.25+r%20/10}')
   adb shell "input tap $x $y; sleep $w; logcat -c; $c; sleep 1.6"
-  L=$(adb logcat -d -v time | grep -E "HyperLauncher.*closing|setWindowAnimType")
+  L=$(adb logcat -d -v time | grep -E "HyperLauncherX.*closing|setWindowAnimType")
   top=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 topResumedActivity | sed -E 's/.*u0 ([^ /]+).*/\1/')
-  if echo "$L" | grep -q "aiming at its icon"; then :; else miss=$((miss+1)); echo "  #$i icon=$xy wait=$w close='$c' top=$top :: $(echo "$L" | sed -E 's/.*(HyperLauncher[^:]*: |type=)//' | cut -c1-110 | tr '\n' ';' | cut -c1-330)"; fi
+  if echo "$L" | grep -q "aiming at its icon"; then :; else miss=$((miss+1)); echo "  #$i icon=$xy wait=$w close='$c' top=$top :: $(echo "$L" | sed -E 's/.*(HyperLauncherX[^:]*: |type=)//' | cut -c1-110 | tr '\n' ';' | cut -c1-330)"; fi
   case "$top" in *lawnchair*|*flowerfree*) ;; *) adb shell "input keyevent KEYCODE_HOME";; esac
   adb shell "sleep $d"
 done

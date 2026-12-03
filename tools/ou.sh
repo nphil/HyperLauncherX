@@ -28,4 +28,4 @@ row=Image.new('RGB',(W*14,H*2))
 for k,i in enumerate(idx): row.paste(Image.open(fs[min(i,len(fs)-1)]),((k%14)*W,(k//14)*H))
 row.save(f'/tmp/w/{t}_sheet.png')
 PY
-grep -E "HyperLauncher *\(|HyperLauncher:|setWindowAnimType|GestureStubHome', \{ action=ACTION_(DOWN|UP)" /tmp/w/$T.log | grep -v "moveCount:[1-9]" | sed -E 's/^[0-9-]+ ([0-9:.]+).*(HyperLauncher[^:]*: |type=|action=)/\1 /' | cut -c1-90
+grep -E "HyperLauncherX *\(|HyperLauncherX:|setWindowAnimType|GestureStubHome', \{ action=ACTION_(DOWN|UP)" /tmp/w/$T.log | grep -v "moveCount:[1-9]" | sed -E 's/^[0-9-]+ ([0-9:.]+).*(HyperLauncherX[^:]*: |type=|action=)/\1 /' | cut -c1-90
