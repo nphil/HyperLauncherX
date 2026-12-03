@@ -100,7 +100,7 @@ Tested on a Xiaomi Pad 8 Pro (`25091RP04G`, HyperOS 3) with Smart Launcher, in l
 - **MiuiHome's desktop is left out of memory.** Its icons, folders, widgets and app list are never built, since they are never seen. If MiuiHome becomes the home again it starts afresh and loads them.
 - **MiuiHome's dock stays away.** The tablet launcher puts a dock of its own home screen's apps over other apps and over recents. It is not the third-party launcher's dock, so it is kept from showing.
 
-Portrait: the home swipe from an app did not return home when tried on the tablet in portrait; it is not supported there yet.
+Portrait: with the screen turned to portrait, swiping up from an app, and swipe-and-hold for recents, do nothing. They do nothing with MiuiHome as the home either: it builds its gesture areas from the landscape screen (logged as 3200 wide and 2053 high on a 2136 by 3200 display). The module does not change that. The HOME key works.
 
 ## Known differences from stock
 
